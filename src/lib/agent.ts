@@ -10,22 +10,28 @@ import type {
   AgentStep,
   PortfolioDataset,
   Scenario,
+  ScenarioOverrides,
   ScenarioResult
 } from "@/lib/types";
 import { vehicleDisplayName } from "@/lib/vehicles";
 
 export function runPortfolioAgent(
   data: PortfolioDataset,
-  query: string
+  query: string,
+  activeOverrides?: Partial<ScenarioOverrides>
 ): AgentResponse {
-  const cleanQuery = query.trim() || "Which vehicle is the best balanced choice?";
+  const cleanQuery = query.trim().slice(0, 300) || "Which vehicle is the best balanced choice?";
   const intent = classifyIntent(cleanQuery);
   const scenario = chooseScenario(data, cleanQuery);
   const citations = retrieveDocuments(data, cleanQuery, 4);
+  const mergedOverrides: ScenarioOverrides = {
+    ...scenarioToOverrides(scenario),
+    ...activeOverrides
+  };
   const rows = calculateFleet(
     data.vehicles,
-    scenarioToOverrides(scenario),
-    scenario.scenario_id
+    mergedOverrides,
+    activeOverrides ? "live_dashboard" : scenario.scenario_id
   );
   const recommendation = chooseRecommendation(rows, intent);
   const steps: AgentStep[] = [
@@ -37,7 +43,9 @@ export function runPortfolioAgent(
     {
       step: 2,
       action: "Select scenario",
-      observation: `Using ${scenario.label} (${scenario.annual_miles.toLocaleString("en-GB")} miles/year, ${scenario.ownership_years} years).`
+      observation: activeOverrides
+        ? `Evaluated using your live assumptions (${mergedOverrides.annualMiles.toLocaleString("en-GB")} miles/year, ${mergedOverrides.ownershipYears} years, ${mergedOverrides.homeChargingSharePct}% home charge).`
+        : `Using ${scenario.label} (${scenario.annual_miles.toLocaleString("en-GB")} miles/year, ${scenario.ownership_years} years).`
     },
     {
       step: 3,
@@ -61,8 +69,8 @@ export function runPortfolioAgent(
   return {
     query: cleanQuery,
     intent,
-    scenario_id: scenario.scenario_id,
-    answer: buildAgentAnswer(cleanQuery, scenario, intent, recommendation),
+    scenario_id: activeOverrides ? "live_dashboard" : scenario.scenario_id,
+    answer: buildAgentAnswer(cleanQuery, scenario, intent, recommendation, activeOverrides ? mergedOverrides : undefined),
     recommendation: recommendation
       ? {
           vehicle_id: recommendation.vehicle_id,
@@ -155,13 +163,16 @@ function buildAgentAnswer(
   query: string,
   scenario: Scenario,
   intent: AgentResponse["intent"],
-  recommendation?: ScenarioResult
+  recommendation?: ScenarioResult,
+  liveOverrides?: ScenarioOverrides
 ): string {
   if (!recommendation) {
     return `I could not produce a grounded recommendation for "${query}".`;
   }
 
-  return `${vehicleDisplayName(recommendation)} is the strongest ${intent} match under the ${scenario.label} scenario. It comes out at GBP ${recommendation.total_cost_per_mile_gbp} per mile with ${recommendation.lifecycle_tonnes_co2e} tonnes lifecycle CO2e over ${scenario.ownership_years} years.`;
+  const scopeLabel = liveOverrides ? "your active calculator assumptions" : `the ${scenario.label} scenario`;
+  const years = liveOverrides ? liveOverrides.ownershipYears : scenario.ownership_years;
+  return `${vehicleDisplayName(recommendation)} is the strongest ${intent} match under ${scopeLabel}. It comes out at GBP ${recommendation.total_cost_per_mile_gbp} per mile with ${recommendation.lifecycle_tonnes_co2e} tonnes lifecycle CO2e over ${years} years.`;
 }
 
 function recommendationReason(

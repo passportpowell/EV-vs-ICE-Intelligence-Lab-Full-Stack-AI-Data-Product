@@ -60,6 +60,17 @@ jobs:
       - name: Test web calculations
         run: npm run test
 
+      # A data refresh ships to production like a code change, so it gets the
+      # same release gates before it is committed.
+      - name: Lint
+        run: npm run lint
+
+      - name: Dependency audit
+        run: npm run security:audit
+
+      - name: Production build
+        run: npm run build
+
       - name: Stage refreshed artifacts
         id: stage
         run: |

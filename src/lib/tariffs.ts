@@ -64,7 +64,8 @@ export function calculateAnnualEnergyCost(
   scenario: ScenarioOverrides,
   tariffInput: TariffRateInput
 ): EnergyComparisonRow {
-  const annualDistanceKm = scenario.annualMiles * MILES_TO_KM;
+  const annualMiles = Math.max(scenario.annualMiles, 1);
+  const annualDistanceKm = annualMiles * MILES_TO_KM;
   const annualUnits = (annualDistanceKm * adjustedEfficiency(vehicle, scenario)) / 100;
 
   if (vehicle.fuel_type === "electric") {
@@ -89,7 +90,7 @@ export function calculateAnnualEnergyCost(
       annual_unit_cost_gbp: round(homeUnitCost + publicCost, 2),
       annual_standing_cost_gbp: round(standingCost, 2),
       annual_total_cost_gbp: round(annualTotal, 2),
-      pence_per_mile: round((annualTotal / scenario.annualMiles) * 100, 1),
+      pence_per_mile: round((annualTotal / annualMiles) * 100, 1),
       unit_rate_label: `${formatPence(tariffInput.offPeakPPerKwh)} off-peak / ${formatPence(tariffInput.peakPPerKwh)} peak`
     };
   }
@@ -110,7 +111,7 @@ export function calculateAnnualEnergyCost(
     annual_unit_cost_gbp: round(annualTotal, 2),
     annual_standing_cost_gbp: 0,
     annual_total_cost_gbp: round(annualTotal, 2),
-    pence_per_mile: round((annualTotal / scenario.annualMiles) * 100, 1),
+    pence_per_mile: round((annualTotal / annualMiles) * 100, 1),
     unit_rate_label: `${formatPence(fuelPrice * 100)}/litre`
   };
 }

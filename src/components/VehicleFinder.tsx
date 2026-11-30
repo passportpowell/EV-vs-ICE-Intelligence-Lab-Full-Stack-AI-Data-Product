@@ -41,10 +41,10 @@ type ModelsResponse = {
   }>;
 };
 
-const CURRENT_YEAR = new Date().getFullYear();
+const MAX_CATALOG_YEAR = 2026;
 const YEAR_OPTIONS: number[] = (() => {
   const out: number[] = [];
-  for (let y = CURRENT_YEAR; y >= 1995; y -= 1) out.push(y);
+  for (let y = MAX_CATALOG_YEAR; y >= 1995; y -= 1) out.push(y);
   return out;
 })();
 
@@ -85,13 +85,14 @@ export function VehicleFinder({ label, value, onChange, clearable = false }: Pro
   const [modelsError, setModelsError] = useState<string | null>(null);
   const [modelsLoading, setModelsLoading] = useState(false);
 
-  // Cascading state — keep make+year locally so the user can pick a year
-  // before choosing a model. Once a model is picked we lift it to the
-  // parent via onChange.
-  const [pendingMake, setPendingMake] = useState<string>(value?.make ?? "");
-  const [pendingYear, setPendingYear] = useState<number>(
-    value?.year ?? CURRENT_YEAR
-  );
+  const [draftSelection, setDraftSelection] = useState<{
+    make: string;
+    year: number;
+  } | null>(null);
+
+  const pendingMake = value?.make ?? draftSelection?.make ?? "";
+  const pendingYear =
+    value?.year ?? draftSelection?.year ?? MAX_CATALOG_YEAR;
 
   useEffect(() => {
     let active = true;
@@ -128,9 +129,7 @@ export function VehicleFinder({ label, value, onChange, clearable = false }: Pro
     };
   }, [pendingMake, pendingYear]);
 
-  const modelOptions = useMemo(() => {
-    return models.map((m) => m.model);
-  }, [models]);
+  const modelOptions = useMemo(() => models.map((m) => m.model), [models]);
 
   function applyModel(model: string) {
     if (!model) {
@@ -148,16 +147,16 @@ export function VehicleFinder({ label, value, onChange, clearable = false }: Pro
   }
 
   function applyMake(make: string) {
-    setPendingMake(make);
-    setModelsLoading(true);
+    setDraftSelection({ make, year: pendingYear });
+    setModelsLoading(Boolean(make));
     if (value && value.make !== make) {
       onChange(null);
     }
   }
 
   function applyYear(year: number) {
-    setPendingYear(year);
-    setModelsLoading(true);
+    setDraftSelection({ make: pendingMake, year });
+    setModelsLoading(Boolean(pendingMake));
     if (value && value.year !== year) {
       onChange({ ...value, year });
     }
@@ -165,16 +164,35 @@ export function VehicleFinder({ label, value, onChange, clearable = false }: Pro
 
   return (
     <div className="vehicle-finder">
-      <span className="vehicle-finder-label">{label}</span>
+      <div className="vehicle-finder-head">
+        <span className="vehicle-finder-label">{label}</span>
+        {clearable && value ? (
+          <button
+            type="button"
+            className="vehicle-finder-clear"
+            onClick={() => {
+              setDraftSelection(null);
+              onChange(null);
+            }}
+          >
+            Clear
+          </button>
+        ) : null}
+      </div>
       <div className="vehicle-finder-row">
         <label>
           <span>Make</span>
           <select
+            name={`${label}-make`}
             value={pendingMake}
             onChange={(event) => applyMake(event.target.value)}
           >
             <option value="">
-              {makesError ? "(Catalog unreachable)" : makes.length === 0 ? "Loading…" : "Select…"}
+              {makesError
+                ? "(Catalog unreachable)"
+                : makes.length === 0
+                  ? "Loading…"
+                  : "Select…"}
             </option>
             {makes.map((make) => (
               <option key={make.id} value={make.name}>
@@ -186,6 +204,7 @@ export function VehicleFinder({ label, value, onChange, clearable = false }: Pro
         <label>
           <span>Year</span>
           <select
+            name={`${label}-year`}
             value={pendingYear}
             onChange={(event) => applyYear(Number(event.target.value))}
           >
@@ -199,6 +218,7 @@ export function VehicleFinder({ label, value, onChange, clearable = false }: Pro
         <label>
           <span>Model</span>
           <select
+            name={`${label}-model`}
             disabled={!pendingMake || modelsLoading}
             value={value?.model ?? ""}
             onChange={(event) => applyModel(event.target.value)}
@@ -211,7 +231,7 @@ export function VehicleFinder({ label, value, onChange, clearable = false }: Pro
                   : modelsLoading
                     ? "Loading…"
                     : modelOptions.length === 0
-                      ? `No ${pendingYear} models — try a different year`
+                      ? `No ${pendingYear} models — try another year`
                       : "Select…"}
             </option>
             {modelOptions.map((model) => (
@@ -222,19 +242,6 @@ export function VehicleFinder({ label, value, onChange, clearable = false }: Pro
           </select>
         </label>
       </div>
-      {clearable && value ? (
-        <button
-          type="button"
-          className="vehicle-finder-clear"
-          onClick={() => {
-            setPendingMake("");
-            setPendingYear(CURRENT_YEAR);
-            onChange(null);
-          }}
-        >
-          Clear
-        </button>
-      ) : null}
     </div>
   );
 }

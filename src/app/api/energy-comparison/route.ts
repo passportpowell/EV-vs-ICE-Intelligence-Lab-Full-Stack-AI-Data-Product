@@ -1,9 +1,10 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { dataset, getScenario } from "@/lib/data";
+import { clampNumber } from "@/lib/http";
 import {
   buildEnergyComparisonRows,
-  tariffRateInputFromTariff
+  tariffRateInputFromTariff,
 } from "@/lib/tariffs";
 import type { ScenarioOverrides, TariffRateInput } from "@/lib/types";
 
@@ -19,24 +20,29 @@ export function GET(request: NextRequest) {
     ) ??
     dataset.ev_tariffs[0];
   const selectedVehicle =
-    dataset.vehicles.find((vehicle) => vehicle.id === searchParams.get("vehicleId")) ??
-    dataset.vehicles[0];
+    dataset.vehicles.find(
+      (vehicle) => vehicle.id === searchParams.get("vehicleId")
+    ) ?? dataset.vehicles[0];
 
   const tariffInput: TariffRateInput = tariffRateInputFromTariff(tariff);
-  assignNumber(searchParams, tariffInput, "offPeakPPerKwh", "offPeakPPerKwh");
-  assignNumber(searchParams, tariffInput, "peakPPerKwh", "peakPPerKwh");
-  assignNumber(searchParams, tariffInput, "offPeakSharePct", "offPeakSharePct");
-  assignNumber(
+  assignClamped(searchParams, tariffInput, "offPeakPPerKwh", "offPeakPPerKwh", 0, 200);
+  assignClamped(searchParams, tariffInput, "peakPPerKwh", "peakPPerKwh", 0, 200);
+  assignClamped(searchParams, tariffInput, "offPeakSharePct", "offPeakSharePct", 0, 100);
+  assignClamped(
     searchParams,
     tariffInput,
     "standingChargePPerDay",
-    "standingChargePPerDay"
+    "standingChargePPerDay",
+    0,
+    300
   );
-  assignNumber(
+  assignClamped(
     searchParams,
     tariffInput,
     "standingChargeAllocationPct",
-    "standingChargeAllocationPct"
+    "standingChargeAllocationPct",
+    0,
+    100
   );
 
   const overrides: ScenarioOverrides = {
@@ -51,21 +57,25 @@ export function GET(request: NextRequest) {
     homeChargingSharePct: scenario.home_charging_share_pct,
     gridGco2ePerKwh: scenario.grid_gco2e_per_kwh,
     evStandingChargeGbpPerDay: tariffInput.standingChargePPerDay / 100,
-    standingChargeAllocationPct: tariffInput.standingChargeAllocationPct
+    standingChargeAllocationPct: tariffInput.standingChargeAllocationPct,
   };
-  assignNumber(searchParams, overrides, "annualMiles", "annualMiles");
-  assignNumber(searchParams, overrides, "ownershipYears", "ownershipYears");
-  assignNumber(
+  assignClamped(searchParams, overrides, "annualMiles", "annualMiles", 500, 100000);
+  assignClamped(searchParams, overrides, "ownershipYears", "ownershipYears", 1, 20);
+  assignClamped(
     searchParams,
     overrides,
     "homeChargingSharePct",
-    "homeChargingSharePct"
+    "homeChargingSharePct",
+    0,
+    100
   );
-  assignNumber(
+  assignClamped(
     searchParams,
     overrides,
     "publicRapidGbpPerKwh",
-    "publicRapidGbpPerKwh"
+    "publicRapidGbpPerKwh",
+    0.05,
+    3
   );
   assignPencePerLitre(searchParams, overrides, "petrolPPerLitre", "petrolGbpPerLitre");
   assignPencePerLitre(searchParams, overrides, "dieselPPerLitre", "dieselGbpPerLitre");
@@ -78,31 +88,30 @@ export function GET(request: NextRequest) {
       annual_miles: overrides.annualMiles,
       home_charging_share_pct: overrides.homeChargingSharePct,
       petrol_gbp_per_litre: overrides.petrolGbpPerLitre,
-      diesel_gbp_per_litre: overrides.dieselGbpPerLitre
+      diesel_gbp_per_litre: overrides.dieselGbpPerLitre,
     },
     results: buildEnergyComparisonRows(
       dataset.vehicles,
       selectedVehicle,
       overrides,
       tariffInput
-    )
+    ),
   });
 }
 
-function assignNumber<T, K extends keyof T>(
+function assignClamped<T, K extends keyof T>(
   searchParams: URLSearchParams,
   target: T,
   queryKey: string,
-  targetKey: K
+  targetKey: K,
+  min: number,
+  max: number
 ) {
   const raw = searchParams.get(queryKey);
-  if (raw === null) {
-    return;
-  }
-
+  if (raw === null) return;
   const parsed = Number(raw);
   if (Number.isFinite(parsed)) {
-    target[targetKey] = parsed as T[K];
+    target[targetKey] = clampNumber(parsed, min, max, min) as T[K];
   }
 }
 
@@ -113,12 +122,9 @@ function assignPencePerLitre(
   targetKey: "petrolGbpPerLitre" | "dieselGbpPerLitre"
 ) {
   const raw = searchParams.get(queryKey);
-  if (raw === null) {
-    return;
-  }
-
+  if (raw === null) return;
   const parsed = Number(raw);
   if (Number.isFinite(parsed)) {
-    target[targetKey] = parsed / 100;
+    target[targetKey] = clampNumber(parsed / 100, 0.5, 5, 1.5);
   }
 }

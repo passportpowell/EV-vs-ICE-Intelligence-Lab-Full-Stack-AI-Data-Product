@@ -9,6 +9,8 @@ Interactive portfolio project comparing electric vehicles with petrol and diesel
 
 The repo is designed to show full-stack data product work rather than a static dashboard: Python processing builds the dataset, SQLite stores the analytical artifact, REST API routes expose comparisons, and the React UI makes the assumptions adjustable.
 
+Choose two trims in Compare using name search or filters for make, model, powertrain and year. Compare and Energy use the same vehicle pair. Explore shows fleet rankings, Charging shows directory snapshots, and Lab contains the advisor and model diagnostics.
+
 ## Status and interpretation
 
 This is a **portfolio prototype**, not a validated vehicle purchasing or fleet procurement service. Results depend on the selected vehicle data, source dates and user assumptions. Generated artifacts and a successful HTTP response do not establish that every upstream input is current.
@@ -99,7 +101,11 @@ GET /api/comparisons?scenario=high_mileage_fleet&segment=hatchback
 GET /api/tariffs
 GET /api/prices/fuel
 GET /api/energy-comparison?tariffId=intelligent-octopus-go&annualMiles=12000
-GET /api/import/dvla?registration=AB12CDE
+POST /api/import/dvla
+Content-Type: application/json
+
+{"registration":"AB12CDE"}
+
 GET /api/rag?q=Which vehicle is best for high mileage emissions?
 GET /api/agent?q=I drive 22000 miles a year and want low running costs
 ```
@@ -150,3 +156,5 @@ The ML model panel shows global training diagnostics. R2, MAE, and feature impor
 4. Keep generated data committed, or add `npm run data:build && npm run build` as the Vercel build command if Python dependencies are available in the deployment environment.
 
 Suggested repo name: `ev-ice-intelligence-lab`.
+
+For a private Tailscale preview, set `NEXT_PUBLIC_TAILSCALE_URL` to the preview URL before building.

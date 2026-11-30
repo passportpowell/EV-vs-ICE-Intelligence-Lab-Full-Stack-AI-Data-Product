@@ -1,0 +1,21 @@
+name: Deployment check
+
+# Vercel reports each deployment back to GitHub. After a production deploy,
+# confirm the canonical origin, robots.txt, sitemap URLs and health endpoint.
+on:
+  deployment_status:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Check public URLs
+        run: node scripts/check-deployment.mjs https://ev-vs-ice-intelligence-lab-full-sta.vercel.app

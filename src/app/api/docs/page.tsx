@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import Script from "next/script";
+
+import { SiteHeader } from "@/components/SiteHeader";
+import { SwaggerDocsClient } from "@/components/SwaggerDocsClient";
 
 export const metadata: Metadata = {
   title: "API Reference",
@@ -10,53 +12,16 @@ export const metadata: Metadata = {
 
 export default function ApiDocsPage() {
   return (
-    <main className="api-docs-shell">
-      <header className="api-docs-header">
-        <p className="eyebrow">REST surface</p>
-        <h1>API Reference</h1>
-        <p>
-          Open data product. Every endpoint that powers the dashboard is also
-          callable directly. The OpenAPI 3.1 spec is served from{" "}
-          <a href="/api/openapi.json">/api/openapi.json</a>.
-        </p>
-      </header>
-      <link
-        rel="stylesheet"
-        href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css"
+    <main className="api-docs-shell" id="main-content">
+      <SiteHeader
+        title="REST API Reference"
+        subtitle="OpenAPI 3.1 contract powering the comparison dashboard and external integrations."
       />
-      <div id="swagger-ui" />
-      <Script
-        src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"
-        strategy="afterInteractive"
-      />
-      <Script
-        src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-standalone-preset.js"
-        strategy="afterInteractive"
-      />
-      <Script
-        id="swagger-ui-init"
-        strategy="afterInteractive"
-        dangerouslySetInnerHTML={{
-          __html: `
-            window.addEventListener("load", function () {
-              if (typeof window.SwaggerUIBundle === "undefined") return;
-              window.ui = window.SwaggerUIBundle({
-                url: "/api/openapi.json",
-                dom_id: "#swagger-ui",
-                deepLinking: true,
-                docExpansion: "list",
-                presets: [
-                  window.SwaggerUIBundle.presets.apis,
-                  window.SwaggerUIStandalonePreset
-                ],
-                layout: "BaseLayout",
-                tryItOutEnabled: true,
-                defaultModelsExpandDepth: -1
-              });
-            });
-          `,
-        }}
-      />
+      <p className="api-docs-intro">
+        Every endpoint that powers the dashboard is directly callable. Download or inspect the raw specification at{" "}
+        <a href="/api/openapi.json">/api/openapi.json</a>.
+      </p>
+      <SwaggerDocsClient />
     </main>
   );
 }

@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from "@/lib/http";
 import type { FuelPriceSnapshot } from "@/lib/types";
 
 const GOV_FUEL_PAGE =
@@ -25,12 +26,16 @@ const FALLBACK_FUEL_PRICES: FuelPriceSnapshot = {
 
 export async function fetchLatestFuelPrices(): Promise<FuelPriceSnapshot> {
   try {
-    const pageResponse = await fetch(GOV_FUEL_PAGE, { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const pageResponse = await fetchWithTimeout(
+      GOV_FUEL_PAGE,
+      { cache: "no-store" },
+      8000
+    );
     const pageText = pageResponse.ok ? await pageResponse.text() : "";
     const csvUrl = findWeeklyFuelCsvUrl(pageText);
     if (!csvUrl) return fuelFallback("Current GOV.UK CSV could not be identified.");
 
-    const csvResponse = await fetch(csvUrl, { cache: "no-store", signal: AbortSignal.timeout(10000) });
+    const csvResponse = await fetchWithTimeout(csvUrl, { cache: "no-store" }, 8000);
     if (!csvResponse.ok) {
       return fuelFallback("Live CSV request failed.");
     }

@@ -22,6 +22,19 @@ export const CONNECTOR_CLASSES = [
 ] as const;
 
 const IMG_SIZE = 64;
+export const MAX_PNG_BYTES = 2 * 1024 * 1024;
+export const MAX_PNG_DIMENSION = 2048;
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+export class InvalidConnectorImageError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status = 400) {
+    super(message);
+    this.name = "InvalidConnectorImageError";
+    this.status = status;
+  }
+}
 
 let sessionPromise: Promise<ort.InferenceSession> | null = null;
 
@@ -35,8 +48,49 @@ async function getSession(): Promise<ort.InferenceSession> {
   return sessionPromise;
 }
 
+/**
+ * Validate PNG signature and IHDR dimensions prior to decompression so
+ * oversized or crafted PNG decompression bombs cannot exhaust memory.
+ */
+export function assertValidPngHeader(buffer: Buffer): void {
+  if (buffer.byteLength === 0) {
+    throw new InvalidConnectorImageError("Empty image body.", 400);
+  }
+  if (buffer.byteLength > MAX_PNG_BYTES) {
+    throw new InvalidConnectorImageError(
+      `PNG exceeds ${MAX_PNG_BYTES / (1024 * 1024)} MB upload limit.`,
+      413
+    );
+  }
+  if (buffer.byteLength < 24 || !buffer.subarray(0, 8).equals(PNG_SIGNATURE)) {
+    throw new InvalidConnectorImageError("Uploaded file is not a valid PNG.", 415);
+  }
+  const chunkType = buffer.subarray(12, 16).toString("ascii");
+  if (chunkType !== "IHDR") {
+    throw new InvalidConnectorImageError("Malformed PNG header (missing IHDR).", 400);
+  }
+  const width = buffer.readUInt32BE(16);
+  const height = buffer.readUInt32BE(20);
+  if (
+    width === 0 ||
+    height === 0 ||
+    width > MAX_PNG_DIMENSION ||
+    height > MAX_PNG_DIMENSION
+  ) {
+    throw new InvalidConnectorImageError(
+      `PNG dimensions must be between 1x1 and ${MAX_PNG_DIMENSION}x${MAX_PNG_DIMENSION}.`,
+      400
+    );
+  }
+}
+
 function decodePng(buffer: Buffer): { width: number; height: number; data: Buffer } {
-  return PNG.sync.read(buffer);
+  assertValidPngHeader(buffer);
+  try {
+    return PNG.sync.read(buffer);
+  } catch {
+    throw new InvalidConnectorImageError("Unable to decode PNG image data.", 400);
+  }
 }
 
 function nearestNeighbourResize(
@@ -84,8 +138,8 @@ export type ConnectorPrediction = {
 export async function classifyConnectorImage(
   pngBuffer: Buffer
 ): Promise<ConnectorPrediction> {
-  const session = await getSession();
   const decoded = decodePng(pngBuffer);
+  const session = await getSession();
   const tensorData = nearestNeighbourResize(decoded, IMG_SIZE);
   const tensor = new ort.Tensor("float32", tensorData, [1, 3, IMG_SIZE, IMG_SIZE]);
 
@@ -116,12 +170,20 @@ export async function classifyConnectorImage(
 export async function classifySampleByName(
   sampleName: string
 ): Promise<ConnectorPrediction> {
-  const safeName = sampleName.replace(/[^a-z0-9-]/gi, "");
+  const safeName = sampleName.trim();
+  if (!/^[a-z0-9-]+$/i.test(safeName)) {
+    throw new InvalidConnectorImageError("Invalid sample identifier.", 400);
+  }
   const path = resolve(
     process.cwd(),
     "public/images/cv/samples",
     `${safeName}.png`
   );
-  const buffer = await readFile(path);
+  let buffer: Buffer;
+  try {
+    buffer = await readFile(path);
+  } catch {
+    throw new InvalidConnectorImageError("Connector sample not found.", 404);
+  }
   return classifyConnectorImage(buffer);
 }
