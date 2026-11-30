@@ -102,6 +102,11 @@ export type ScenarioResult = {
   lifecycle_kgco2e: number;
   lifecycle_tonnes_co2e: number;
   break_even_miles_vs_segment_ice?: number | null;
+  /** How the EV compares with its segment ICE reference over distance. */
+  break_even_status?: BreakEvenStatus;
+  /** Cheapest-per-mile ICE vehicle in the same segment used as the reference. */
+  break_even_reference_vehicle_id?: string | null;
+  break_even_reference_label?: string | null;
 };
 
 export type PowertrainSummary = {
@@ -328,3 +333,17 @@ export type FuelPriceSnapshot = {
   stale: boolean;
   note: string;
 };
+
+/**
+ * cheaper_from_start: lower depreciation and lower running cost.
+ * after_miles: costs more up front, recovers it after break_even_miles.
+ * upfront_only: cheaper to own up front but costs more per mile to run.
+ * never: costs more up front and per mile under these assumptions.
+ * no_reference: no ICE vehicle in the same segment.
+ */
+export type BreakEvenStatus =
+  | "cheaper_from_start"
+  | "after_miles"
+  | "upfront_only"
+  | "never"
+  | "no_reference";

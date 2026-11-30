@@ -1,6 +1,6 @@
 "use client";
 
-import { ScanEye, Zap } from "lucide-react";
+import { Map as MapIcon, ScanEye, Table2, Zap } from "lucide-react";
 import Script from "next/script";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -47,16 +47,23 @@ declare global {
 
 const COLOR_BY_POWER: Array<{ min: number; color: string; label: string }> = [
   { min: 200, color: "#0f766e", label: "200+ kW (Ultra-rapid)" },
-  { min: 100, color: "#2563eb", label: "100-199 kW (Rapid)" },
-  { min: 50, color: "#b45309", label: "50-99 kW" },
-  { min: 7, color: "#475569", label: "7-49 kW" },
-  { min: 0, color: "#94a3b8", label: "Unknown / unspecified" },
+  { min: 100, color: "#1d4ed8", label: "100–199 kW (Rapid)" },
+  { min: 50, color: "#b45309", label: "50–99 kW" },
+  { min: 7, color: "#334155", label: "7–49 kW" },
+  { min: 0, color: "#64748b", label: "Unspecified" },
 ];
 
+const POWER_FILTERS = [
+  { label: "All power", minKw: 0 },
+  { label: "50+ kW Rapid", minKw: 50 },
+  { label: "100+ kW", minKw: 100 },
+  { label: "200+ kW Ultra", minKw: 200 },
+] as const;
+
+const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
+
 function colorForPower(power: number): string {
-  return (
-    COLOR_BY_POWER.find((band) => power >= band.min)?.color ?? "#475569"
-  );
+  return COLOR_BY_POWER.find((band) => power >= band.min)?.color ?? "#334155";
 }
 
 type ChargingMapProps = {
@@ -77,34 +84,57 @@ export function ChargingMap({ cvModel }: ChargingMapProps) {
   const [feed, setFeed] = useState<ChargingStationsFeed | null>(null);
   const [leafletReady, setLeafletReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(true);
+  const [minPowerKw, setMinPowerKw] = useState<number>(0);
+  const [stationSearch, setStationSearch] = useState("");
+  const [viewMode, setViewMode] = useState<"map" | "table">("map");
 
   useEffect(() => {
-    let active = true;
-    // 50 kW floor matches the OpenChargeMap "rapid" tier — anything below
-    // that is mostly slow destination chargers we don't want to plot for
-    // a national-scale view. Markers are coloured by power so users can
-    // visually identify ultra-rapid sites without an explicit filter.
-    fetch("/api/charging-stations?minPowerKw=0&limit=2000", {
-      cache: "no-store",
-    })
-      .then((response) =>
-        response.ok ? response.json() : Promise.reject(new Error("fetch failed"))
-      )
-      .then((payload: ChargingStationsFeed) => {
-        if (!active) return;
-        setFeed(payload);
-        setError(null);
-      })
-      .catch(() => {
-        if (active) setError("Could not load charging stations");
-      });
-    return () => {
-      active = false;
-    };
+    const controller = new AbortController();
+    const { signal } = controller;
+    const url = "/api/charging-stations?minPowerKw=0&limit=2000";
+
+    async function readFeed(requestUrl: string): Promise<ChargingStationsFeed> {
+      const response = await fetch(requestUrl, { signal });
+      if (!response.ok) throw new Error(`Charging response ${response.status}`);
+      return response.json();
+    }
+
+    async function loadStations() {
+      try {
+        const snapshot = await readFeed(`${url}&snapshot=1`);
+        if (!signal.aborted) setFeed(snapshot);
+      } catch {
+        // The regular request can still recover if the snapshot request failed.
+      }
+      if (signal.aborted) return;
+      try {
+        const updated = await readFeed(url);
+        if (!signal.aborted) setFeed(updated);
+      } catch {
+        if (!signal.aborted) setError("Could not check for updated charging stations.");
+      } finally {
+        if (!signal.aborted) setRefreshing(false);
+      }
+    }
+
+    void loadStations();
+    return () => controller.abort();
   }, []);
 
+  const filteredStations = useMemo(() => {
+    if (!feed) return [];
+    const q = stationSearch.trim().toLowerCase();
+    return feed.stations.filter((station) => {
+      if (minPowerKw > 0 && station.max_power_kw < minPowerKw) return false;
+      if (!q) return true;
+      const haystack = `${station.title} ${station.operator} ${station.town} ${station.postcode}`.toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [feed, minPowerKw, stationSearch]);
+
   useEffect(() => {
-    if (!leafletReady || !feed || !containerRef.current) return;
+    if (viewMode !== "map" || !leafletReady || !feed || !containerRef.current) return;
     const L = window.L;
     if (!L) return;
 
@@ -129,7 +159,7 @@ export function ChargingMap({ cvModel }: ChargingMapProps) {
     if (!layer) return;
     layer.clearLayers();
 
-    feed.stations.forEach((station) => {
+    filteredStations.forEach((station) => {
       const marker = L.circleMarker([station.lat, station.lng], {
         radius: station.max_power_kw >= 200 ? 7 : 5,
         color: colorForPower(station.max_power_kw),
@@ -140,11 +170,15 @@ export function ChargingMap({ cvModel }: ChargingMapProps) {
       marker.bindPopup(buildPopup(station));
       marker.addTo(layer);
     });
+  }, [feed, filteredStations, leafletReady, viewMode]);
 
-    return () => {
-      // Layer is reused on re-renders; nothing to teardown here.
-    };
-  }, [feed, leafletReady]);
+  useEffect(() => {
+    if (viewMode !== "map" && mapRef.current) {
+      mapRef.current.remove();
+      mapRef.current = null;
+      layerRef.current = null;
+    }
+  }, [viewMode]);
 
   useEffect(() => {
     return () => {
@@ -156,7 +190,7 @@ export function ChargingMap({ cvModel }: ChargingMapProps) {
     };
   }, []);
 
-  // ----- CV connector classifier (optional) -----
+  // ----- CV connector classifier -----
   const cvSamples = useMemo(() => {
     if (!cvModel) return [];
     const seen = new Set<string>();
@@ -179,14 +213,35 @@ export function ChargingMap({ cvModel }: ChargingMapProps) {
 
   const [uploadedImageUrl, setUploadedImageUrl] = useState<string | null>(null);
 
+  useEffect(() => {
+    return () => {
+      if (uploadedImageUrl) {
+        URL.revokeObjectURL(uploadedImageUrl);
+      }
+    };
+  }, [uploadedImageUrl]);
+
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     setCvError(null);
+
+    if (file.type && file.type !== "image/png") {
+      setCvError("Please select a PNG image file (image/png).");
+      return;
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      setCvError("PNG upload exceeds the 2 MB size limit.");
+      return;
+    }
+
     setCvPrediction(null);
     try {
       const url = URL.createObjectURL(file);
-      setUploadedImageUrl(url);
+      setUploadedImageUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return url;
+      });
       setActiveCvSampleUrl("");
       const response = await fetch("/api/cv/classify-connector", {
         method: "POST",
@@ -241,7 +296,7 @@ export function ChargingMap({ cvModel }: ChargingMapProps) {
 
   const stats = useMemo(() => {
     if (!feed) return null;
-    const stations = feed.stations;
+    const stations = filteredStations;
     const total = stations.length;
     const avgPower =
       total > 0
@@ -267,34 +322,102 @@ export function ChargingMap({ cvModel }: ChargingMapProps) {
       topOperator: topOperator[0],
       topOperatorCount: topOperator[1],
     };
-  }, [feed]);
+  }, [feed, filteredStations]);
 
   return (
     <article className="panel panel-full">
-      <div className="panel-title">
-        <Zap size={18} aria-hidden />
-        <h2>UK Charging Coverage</h2>
+      <div className="panel-title-row">
+        <div className="panel-title">
+          <Zap size={18} aria-hidden="true" />
+          <h2>UK Charging Coverage</h2>
+        </div>
+        <div className="panel-title-actions" role="group" aria-label="Charging display mode">
+          <button
+            type="button"
+            className={viewMode === "map" ? "filter-pill active" : "filter-pill"}
+            aria-pressed={viewMode === "map"}
+            onClick={() => setViewMode("map")}
+          >
+            <MapIcon size={14} aria-hidden="true" />
+            <span>Map view</span>
+          </button>
+          <button
+            type="button"
+            className={viewMode === "table" ? "filter-pill active" : "filter-pill"}
+            aria-pressed={viewMode === "table"}
+            onClick={() => setViewMode("table")}
+          >
+            <Table2 size={14} aria-hidden="true" />
+            <span>Station table</span>
+          </button>
+        </div>
       </div>
+
       <p className="panel-intro">
-        Live OpenChargeMap data plotted on OpenStreetMap tiles. Markers are
-        coloured by maximum charging power; click for operator, town, and
-        connector breakdown. Filter by minimum power to focus on rapid /
-        ultra-rapid sites.
+        Search by town, postcode or operator, or narrow by charger power. Check the operator for current availability.
       </p>
+
+      <p className="charging-note" role="status">
+        {feed ? (
+          <>
+            {feed.snapshot_age_seconds == null ? (
+              feed.note
+            ) : (
+              <>
+                {feed.stale ? "Older snapshot" : "Recent snapshot"} from{" "}
+                <a href={feed.source_url} rel="noopener noreferrer" target="_blank">{feed.source_name}</a>.
+                {" "}Fetched <time dateTime={feed.fetched_at}>{new Date(feed.fetched_at).toLocaleString("en-GB")}</time>.
+                {feed.source_updated_at ? <> Source data as of <time dateTime={feed.source_updated_at}>{new Date(feed.source_updated_at).toLocaleString("en-GB")}</time>.</> : null}
+              </>
+            )}
+            {refreshing ? " Checking for an updated directory..." : feed.snapshot_age_seconds == null && !error ? " No recent directory was available." : ""}
+          </>
+        ) : refreshing ? "Getting the available station list..." : null}
+        {error ? ` ${error}` : ""}
+      </p>
+
+      <div className="charging-controls">
+        <div className="power-filter-group" role="group" aria-label="Minimum charger power">
+          {POWER_FILTERS.map((f) => (
+            <button
+              key={f.minKw}
+              type="button"
+              aria-pressed={minPowerKw === f.minKw}
+              className={minPowerKw === f.minKw ? "filter-pill active" : "filter-pill"}
+              onClick={() => setMinPowerKw(f.minKw)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <label className="charging-search">
+          <span className="sr-only">Filter stations by town, operator, or postcode</span>
+          <input
+            type="search"
+            name="stationSearch"
+            autoComplete="off"
+            value={stationSearch}
+            onChange={(e) => setStationSearch(e.target.value)}
+            placeholder="Filter by town, postcode, or operator…"
+          />
+        </label>
+      </div>
+
       <div className="charging-legend" aria-label="Marker legend">
         {COLOR_BY_POWER.map((band) => (
           <span key={band.label}>
-            <i style={{ background: band.color }} />
+            <i style={{ background: band.color }} aria-hidden="true" />
             {band.label}
           </span>
         ))}
       </div>
+
       <div className="charging-grid">
         <div className="charging-stats">
           {stats ? (
             <>
               <div>
-                <span>Stations</span>
+                <span>Matching sites</span>
                 <strong>{stats.total}</strong>
               </div>
               <div>
@@ -312,36 +435,72 @@ export function ChargingMap({ cvModel }: ChargingMapProps) {
               </div>
             </>
           ) : (
-            <div className="charging-loading">Loading…</div>
+            <div className="charging-loading">Loading UK charge points…</div>
           )}
         </div>
-        <div className="charging-map" ref={containerRef} />
+
+        {viewMode === "map" ? (
+          <div className="charging-map" ref={containerRef} role="region" aria-label="UK charging stations interactive map">
+            {!leafletReady ? <p className="charging-note">Loading the map. Use Station table to browse while it loads.</p> : null}
+          </div>
+        ) : (
+          <div className="table-wrap station-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Site</th>
+                  <th>Operator</th>
+                  <th>Location</th>
+                  <th>Max kW</th>
+                  <th>Connectors</th>
+                  <th>Last verified</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredStations.slice(0, 60).map((s) => (
+                  <tr key={s.source_url}>
+                    <td>
+                      <strong>{s.title}</strong>
+                    </td>
+                    <td>{s.operator}</td>
+                    <td>{[s.town, s.postcode].filter(Boolean).join(" · ") || "UK"}</td>
+                    <td>{s.max_power_kw > 0 ? `${s.max_power_kw} kW` : "Unspecified"}</td>
+                    <td>
+                      {s.connectors.map((c) => `${c.type} (${c.power_kw} kW × ${c.quantity})`).join(", ")}
+                    </td>
+                    <td>{s.last_verified ? new Date(s.last_verified).toLocaleDateString("en-GB") : "Unknown"}</td>
+                  </tr>
+                ))}
+                {filteredStations.length === 0 ? (
+                  <tr>
+                    <td colSpan={6}>{!feed && refreshing ? "Loading stations..." : "No charging stations match the active filters."}</td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
-      {feed?.stale ? (
-        <p className="charging-note">{feed.note}</p>
-      ) : feed ? (
-        <p className="charging-note">
-          Source: <a href={feed.source_url} rel="noreferrer" target="_blank">{feed.source_name}</a>
-          {" · "}fetched {new Date(feed.fetched_at).toLocaleString("en-GB")}
-        </p>
-      ) : error ? (
-        <p className="charging-note">{error}</p>
-      ) : null}
 
       {cvModel && cvSamples.length > 0 ? (
         <details className="connector-details">
           <summary>
-            <ScanEye size={15} aria-hidden /> Identify a connector type
+            <ScanEye size={15} aria-hidden="true" /> Identify a connector type (ONNX Vision CNN)
           </summary>
           <p className="connector-help">
             Stations on the map use different plug types — Type 2 for AC home
             charging, CCS for most rapid DC, CHAdeMO for older Nissan / Toyota
             EVs, Tesla NACS, or a domestic 3-pin trickle. Pick a silhouette
-            below and the dataset&rsquo;s {cvModel.framework} CNN classifies it
-            in real time via{" "}
-            <code>/api/cv/classify-connector</code> (ONNX runtime,{" "}
+            below or upload a PNG (max 2 MB) to classify it via{" "}
+            <code>/api/cv/classify-connector</code> ({cvModel.framework},{" "}
             {cvModel.parameters.toLocaleString("en-GB")} params,{" "}
             {(cvModel.accuracy * 100).toFixed(0)}% validation accuracy).
+          </p>
+          <p className="eval-note">
+            <strong>Evaluation scope:</strong> the classifier was trained and
+            validated on synthetic connector drawings, so that accuracy does not
+            describe real photos. Treat predictions on uploaded images as a demo
+            until it is tested on independently sourced connector photographs.
           </p>
           <div className="connector-grid">
             <div className="connector-samples">
@@ -354,7 +513,10 @@ export function ChargingMap({ cvModel }: ChargingMapProps) {
                   }
                   key={sample.url}
                   onClick={() => {
-                    setUploadedImageUrl(null);
+                    setUploadedImageUrl((prev) => {
+                      if (prev) URL.revokeObjectURL(prev);
+                      return null;
+                    });
                     setActiveCvSampleUrl(sample.url);
                   }}
                   type="button"
@@ -370,18 +532,21 @@ export function ChargingMap({ cvModel }: ChargingMapProps) {
                 </button>
               ))}
 
-              <label className="connector-sample connector-upload-btn" title="Upload a PNG image of an EV connector to test ONNX model inference">
+              <label
+                className="connector-sample connector-upload-btn"
+                title="Upload a PNG image of an EV connector to test ONNX model inference"
+              >
                 <input
                   type="file"
                   accept="image/png"
                   onChange={handleFileUpload}
-                  style={{ display: "none" }}
+                  className="sr-only"
                 />
-                <span className="upload-icon">+</span>
+                <span className="upload-icon" aria-hidden="true">+</span>
                 <span>Upload PNG</span>
               </label>
             </div>
-            <div className="connector-prediction">
+            <div className="connector-prediction" aria-live="polite">
               {cvError ? (
                 <p className="cv-error">{cvError}</p>
               ) : cvPrediction ? (
@@ -450,7 +615,7 @@ function buildPopup(station: ChargingStation): string {
     .join("<br />");
   return `
     <strong>${escapeHtml(station.title)}</strong><br />
-    <span style="color:#5d6b64">${escapeHtml(station.operator)} · ${escapeHtml(
+    <span style="color:#4b5952">${escapeHtml(station.operator)} · ${escapeHtml(
       station.town || station.postcode
     )}</span><br />
     <span style="color:#0f766e;font-weight:700">Max ${station.max_power_kw} kW</span><br />

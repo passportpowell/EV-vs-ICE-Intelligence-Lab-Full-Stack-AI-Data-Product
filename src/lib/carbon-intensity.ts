@@ -1,3 +1,5 @@
+import { fetchWithTimeout } from "@/lib/http";
+
 // Live UK grid carbon intensity feed.
 // API docs: https://carbonintensity.org.uk/
 
@@ -55,14 +57,22 @@ type GenerationPayload = {
 export async function fetchCarbonIntensity(): Promise<CarbonIntensitySnapshot> {
   try {
     const [intensityResponse, generationResponse] = await Promise.all([
-      fetch(INTENSITY_URL, {
-        cache: "no-store",
-        headers: { Accept: "application/json" },
-      }),
-      fetch(MIX_URL, {
-        cache: "no-store",
-        headers: { Accept: "application/json" },
-      }),
+      fetchWithTimeout(
+        INTENSITY_URL,
+        {
+          cache: "no-store",
+          headers: { Accept: "application/json" },
+        },
+        7000
+      ),
+      fetchWithTimeout(
+        MIX_URL,
+        {
+          cache: "no-store",
+          headers: { Accept: "application/json" },
+        },
+        7000
+      ),
     ]);
 
     if (!intensityResponse.ok) {

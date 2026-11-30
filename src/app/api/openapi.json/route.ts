@@ -340,6 +340,8 @@ const CHARGING_FEED_SCHEMA = {
     count: { type: "integer", example: 200 },
     min_power_kw: { type: "number", example: 50 },
     stale: { type: "boolean" },
+    snapshot_age_seconds: { type: ["integer", "null"] },
+    source_updated_at: { type: ["string", "null"], format: "date-time" },
     note: { type: "string" },
     stations: {
       type: "array",
@@ -463,10 +465,7 @@ function jsonInline(
   };
 }
 
-export async function GET(request: Request) {
-  const url = new URL(request.url);
-  const origin = `${url.protocol}//${url.host}`;
-
+export async function GET() {
   const spec = {
     openapi: "3.1.0",
     info: {
@@ -478,17 +477,13 @@ export async function GET(request: Request) {
         "Public read-only endpoints powering the dashboard. Live endpoints proxy GOV.UK fuel prices, Octopus Energy tariff metadata, the National Grid Carbon Intensity API, and OpenChargeMap. Static endpoints serve the curated dataset, scenario results, and the RAG/agent advisor.",
       contact: {
         name: "Passport Powell",
-        url: "https://github.com/passportpowell/ev-vs-ice-comparison",
+        url: "https://github.com/passportpowell/EV-vs-ICE-Intelligence-Lab-Full-Stack-AI-Data-Product",
       },
       license: { name: "MIT", url: "https://opensource.org/licenses/MIT" },
     },
-    servers: [
-      { url: origin, description: "Current host" },
-      {
-        url: "https://ev-ice-intelligence-lab.vercel.app",
-        description: "Public Vercel deployment",
-      },
-    ],
+    // A relative server URL keeps "Try it out" working on whichever host
+    // serves the docs (localhost, Tailscale, Vercel) with no stale origins.
+    servers: [{ url: "/", description: "Current host" }],
     tags: [
       { name: "Catalog", description: "Vehicles, scenarios, comparisons" },
       { name: "Energy", description: "Live tariff and fuel-price feeds" },
@@ -549,6 +544,56 @@ export async function GET(request: Request) {
           },
         },
       },
+      "/api/vehicles/makes": {
+        get: {
+          tags: ["Catalog"],
+          summary: "List all 49 UK consumer-car manufacturers",
+          operationId: "listUkVehicleMakes",
+          responses: {
+            "200": jsonInline("UK manufacturers", {
+              type: "object",
+              properties: {
+                count: { type: "integer" },
+                version: { type: "string" },
+                source: { type: "string" },
+                makes: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      id: { type: "integer" },
+                      name: { type: "string" },
+                    },
+                  },
+                },
+              },
+            }),
+          },
+        },
+      },
+      "/api/vehicles/models": {
+        get: {
+          tags: ["Catalog"],
+          summary: "List UK models and spec ranges for a make and year",
+          operationId: "listUkVehicleModels",
+          parameters: [
+            { in: "query", name: "make", required: true, schema: { type: "string" }, example: "Tesla" },
+            { in: "query", name: "year", required: true, schema: { type: "integer" }, example: 2024 },
+          ],
+          responses: {
+            "200": jsonInline("Matching UK models", {
+              type: "object",
+              properties: {
+                make: { type: "string" },
+                year: { type: "integer" },
+                count: { type: "integer" },
+                models: { type: "array", items: { type: "object" } },
+              },
+            }),
+            "400": jsonResponse("Invalid make or year", "Error"),
+          },
+        },
+      },
       "/api/scenarios": {
         get: {
           tags: ["Catalog"],
@@ -587,11 +632,35 @@ export async function GET(request: Request) {
             },
             {
               in: "query",
-              name: "homeChargeSharePct",
-              schema: { type: "integer" },
+              name: "homeChargingSharePct",
+              description:
+                "Share of EV charging done at home (0-100). Values outside the range are clamped.",
+              schema: { type: "number", minimum: 0, maximum: 100 },
             },
+            {
+              in: "query",
+              name: "urbanSharePct",
+              description:
+                "Urban share of driving (0-100). urbanSharePct + motorwaySharePct must not exceed 100.",
+              schema: { type: "number", minimum: 0, maximum: 100 },
+            },
+            {
+              in: "query",
+              name: "motorwaySharePct",
+              description:
+                "Motorway share of driving (0-100). urbanSharePct + motorwaySharePct must not exceed 100.",
+              schema: { type: "number", minimum: 0, maximum: 100 },
+            },
+            { in: "query", name: "petrolGbpPerLitre", schema: { type: "number" } },
+            { in: "query", name: "dieselGbpPerLitre", schema: { type: "number" } },
+            { in: "query", name: "homeElectricityGbpPerKwh", schema: { type: "number" } },
+            { in: "query", name: "publicRapidGbpPerKwh", schema: { type: "number" } },
+            { in: "query", name: "gridGco2ePerKwh", schema: { type: "number" } },
+            { in: "query", name: "segment", schema: { type: "string" } },
+            { in: "query", name: "powertrain", schema: { type: "string" } },
           ],
           responses: {
+            "400": jsonResponse("Inconsistent inputs, for example a driving mix above 100%", "Error"),
             "200": jsonInline("Comparison result table", {
               type: "object",
               properties: {
@@ -724,7 +793,7 @@ export async function GET(request: Request) {
       "/api/charging-stations": {
         get: {
           tags: ["Charging"],
-          summary: "Public charge points from OpenChargeMap",
+          summary: "UK charging station directory and snapshot",
           operationId: "listChargingStations",
           parameters: [
             {
@@ -741,7 +810,13 @@ export async function GET(request: Request) {
             {
               in: "query",
               name: "limit",
-              schema: { type: "integer", default: 250, maximum: 500 },
+              schema: { type: "integer", default: 250, maximum: 2000 },
+            },
+            {
+              in: "query",
+              name: "snapshot",
+              description: "Set to 1 to return the stored snapshot or the example sites immediately.",
+              schema: { type: "integer", enum: [1] },
             },
           ],
           responses: {
@@ -833,10 +908,41 @@ export async function GET(request: Request) {
         },
       },
       "/api/import/dvla": {
-        get: {
+        post: {
           tags: ["Catalog"],
           summary: "Lookup a UK registration via the DVLA VES API",
+          description:
+            "Registration travels in the JSON body so it stays out of URLs and request logs. Rate limited per client.",
           operationId: "importDvlaVehicle",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["registration"],
+                  properties: {
+                    registration: { type: "string", example: "AB23 CDE" },
+                    vehicleId: { type: "string" },
+                    model: { type: "string" },
+                    trim: { type: "string" },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            "200": jsonResponse("DVLA + catalog provenance", "DvlaImport"),
+            "400": jsonResponse("Missing registration", "Error"),
+            "429": jsonResponse("Rate limited", "Error"),
+            "502": jsonResponse("Upstream DVLA API unavailable", "Error"),
+          },
+        },
+        get: {
+          tags: ["Catalog"],
+          deprecated: true,
+          summary: "Deprecated query-string lookup (use POST)",
+          operationId: "importDvlaVehicleLegacy",
           parameters: [
             {
               in: "query",
@@ -863,6 +969,59 @@ export async function GET(request: Request) {
               "Upstream DVLA API unavailable",
               "Error"
             ),
+          },
+        },
+      },
+      "/api/cv/classify-connector": {
+        get: {
+          tags: ["Intelligence"],
+          summary: "Classify a bundled EV connector silhouette via ONNX CNN",
+          operationId: "classifySampleConnector",
+          parameters: [
+            {
+              in: "query",
+              name: "sample",
+              required: true,
+              schema: { type: "string" },
+              example: "ccs-combo-1",
+            },
+          ],
+          responses: {
+            "200": jsonInline("ONNX classification prediction", {
+              type: "object",
+              properties: {
+                predicted: { type: "string" },
+                confidence: { type: "number" },
+                probabilities: { type: "object" },
+                inference_ms: { type: "number" },
+                model_input_size: { type: "array", items: { type: "integer" } },
+              },
+            }),
+            "400": jsonResponse("Missing or invalid sample identifier", "Error"),
+            "404": jsonResponse("Sample not found", "Error"),
+          },
+        },
+        post: {
+          tags: ["Intelligence"],
+          summary: "Classify an uploaded 64x64+ PNG connector image via ONNX CNN",
+          operationId: "classifyUploadedConnector",
+          requestBody: {
+            required: true,
+            content: { "image/png": { schema: { type: "string", format: "binary" } } },
+          },
+          responses: {
+            "200": jsonInline("ONNX classification prediction", {
+              type: "object",
+              properties: {
+                predicted: { type: "string" },
+                confidence: { type: "number" },
+                probabilities: { type: "object" },
+                inference_ms: { type: "number" },
+                model_input_size: { type: "array", items: { type: "integer" } },
+              },
+            }),
+            "413": jsonResponse("PNG exceeds 2 MB limit", "Error"),
+            "415": jsonResponse("Unsupported media type", "Error"),
           },
         },
       },

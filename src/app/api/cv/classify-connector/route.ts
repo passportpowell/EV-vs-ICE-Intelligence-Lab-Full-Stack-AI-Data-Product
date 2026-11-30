@@ -3,7 +3,15 @@ import { NextResponse } from "next/server";
 import {
   classifyConnectorImage,
   classifySampleByName,
+  InvalidConnectorImageError,
+  MAX_PNG_BYTES,
 } from "@/lib/connector-classifier";
+import {
+  BodyTooLargeError,
+  checkRateLimit,
+  clientKey,
+  readBodyWithLimit,
+} from "@/lib/http";
 
 export const dynamic = "force-dynamic";
 // onnxruntime-node is a native binding — must run on Node, not Edge.
@@ -32,19 +40,27 @@ export async function GET(request: Request) {
       },
     });
   } catch (err) {
+    if (err instanceof InvalidConnectorImageError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
     return NextResponse.json(
-      {
-        error: "Inference failed",
-        detail: err instanceof Error ? err.message : String(err),
-      },
+      { error: "Connector classification unavailable." },
       { status: 500 }
     );
   }
 }
 
 export async function POST(request: Request) {
+  const limit = checkRateLimit(clientKey(request, "cv"), 20, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: "Too many classification requests. Try again shortly." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } }
+    );
+  }
+
   const contentType = request.headers.get("content-type") ?? "";
-  if (!contentType.startsWith("image/png")) {
+  if (!contentType.toLowerCase().startsWith("image/png")) {
     return NextResponse.json(
       {
         error:
@@ -54,17 +70,33 @@ export async function POST(request: Request) {
     );
   }
 
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader) {
+    const declaredBytes = Number(contentLengthHeader);
+    if (Number.isFinite(declaredBytes) && declaredBytes > MAX_PNG_BYTES) {
+      return NextResponse.json(
+        { error: `PNG exceeds ${MAX_PNG_BYTES / (1024 * 1024)} MB upload limit.` },
+        { status: 413 }
+      );
+    }
+  }
+
   try {
-    const arrayBuffer = await request.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
+    const buffer = await readBodyWithLimit(request, MAX_PNG_BYTES);
     const prediction = await classifyConnectorImage(buffer);
     return NextResponse.json(prediction);
   } catch (err) {
+    if (err instanceof BodyTooLargeError) {
+      return NextResponse.json(
+        { error: `PNG exceeds ${MAX_PNG_BYTES / (1024 * 1024)} MB upload limit.` },
+        { status: 413 }
+      );
+    }
+    if (err instanceof InvalidConnectorImageError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
     return NextResponse.json(
-      {
-        error: "Inference failed",
-        detail: err instanceof Error ? err.message : String(err),
-      },
+      { error: "Connector classification failed." },
       { status: 500 }
     );
   }

@@ -3,8 +3,9 @@ import Link from "next/link";
 import Script from "next/script";
 import { notFound } from "next/navigation";
 
-import { dataset } from "@/lib/data";
-import { buildComparison, getScenario } from "@/lib/data";
+import { SiteHeader } from "@/components/SiteHeader";
+import { buildComparison, dataset, getScenario } from "@/lib/data";
+import { getSiteUrl } from "@/lib/http";
 import { vehicleDisplayName } from "@/lib/vehicles";
 
 type RouteParams = { params: Promise<{ id: string }> };
@@ -102,6 +103,7 @@ export default async function VehiclePage({ params }: RouteParams) {
     },
   };
 
+  const siteUrl = getSiteUrl();
   const breadcrumbLd = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -110,42 +112,42 @@ export default async function VehiclePage({ params }: RouteParams) {
         "@type": "ListItem",
         position: 1,
         name: "Dashboard",
-        item: "https://ev-ice-intelligence-lab.vercel.app/",
+        item: `${siteUrl}/`,
       },
       {
         "@type": "ListItem",
         position: 2,
         name: "Vehicles",
-        item: "https://ev-ice-intelligence-lab.vercel.app/vehicles",
+        item: `${siteUrl}/vehicles`,
       },
       {
         "@type": "ListItem",
         position: 3,
         name: display,
-        item: `https://ev-ice-intelligence-lab.vercel.app/vehicles/${vehicle.id}`,
+        item: `${siteUrl}/vehicles/${vehicle.id}`,
       },
     ],
   };
 
   return (
-    <main className="vehicle-shell">
+    <main className="vehicle-shell" id="main-content">
+      <SiteHeader
+        title={display}
+        subtitle={`${vehicle.powertrain} · ${vehicle.segment} · ${vehicle.model_year} ${vehicle.body_style} · UK availability ${vehicle.available_from_year}–${vehicle.available_to_year} (${vehicle.uk_market_status === "current" ? "Current model" : "Used market"})`}
+        actions={
+          <Link className="primary-btn" href={`/?vehicle=${encodeURIComponent(vehicle.id)}`}>
+            Simulate in Comparison Lab &rarr;
+          </Link>
+        }
+      />
+
       <nav aria-label="Breadcrumb" className="vehicle-breadcrumb">
         <Link href="/">Dashboard</Link>
-        <span aria-hidden>›</span>
+        <span aria-hidden="true">›</span>
         <Link href="/vehicles">Vehicles</Link>
-        <span aria-hidden>›</span>
+        <span aria-hidden="true">›</span>
         <span>{display}</span>
       </nav>
-
-      <header className="vehicle-hero">
-        <p className="eyebrow">{vehicle.powertrain} · {vehicle.segment}</p>
-        <h1>{display}</h1>
-        <p className="vehicle-summary">
-          {vehicle.model_year} {vehicle.body_style} · UK availability{" "}
-          {vehicle.available_from_year}-{vehicle.available_to_year} ·{" "}
-          {vehicle.uk_market_status === "current" ? "Current model" : "Used market"}
-        </p>
-      </header>
 
       <section className="vehicle-grid">
         <article className="vehicle-card">

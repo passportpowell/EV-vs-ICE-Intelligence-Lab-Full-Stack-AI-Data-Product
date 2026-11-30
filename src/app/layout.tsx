@@ -1,20 +1,36 @@
 import type { Metadata } from "next";
+import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import Script from "next/script";
 import type { ReactNode } from "react";
 
-import { dataset } from "@/lib/data";
 import { Footer } from "@/components/Footer";
+import { dataset } from "@/lib/data";
+import { getSiteUrl } from "@/lib/http";
 
 import "./globals.css";
 
-const siteUrl = "https://ev-ice-intelligence-lab.vercel.app";
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["500", "600", "700", "800"],
+  variable: "--font-sans",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["500", "600"],
+  variable: "--font-mono",
+  display: "swap",
+});
+
+const siteUrl = getSiteUrl();
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
     default:
       "EV vs ICE Intelligence Lab — UK total cost of ownership comparison",
-    template: "%s | EV vs ICE Intelligence Lab"
+    template: "%s | EV vs ICE Intelligence Lab",
   },
   description:
     "Compare 200+ UK electric, petrol, diesel, and hybrid vehicles across total cost of ownership, lifecycle CO2e, energy use, and Octopus Energy tariffs. Live data, REST APIs, and ML-assisted cost modelling.",
@@ -33,10 +49,10 @@ export const metadata: Metadata = {
     "DVLA lookup",
     "EV TCO",
     "Python data pipeline",
-    "Next.js dashboard"
+    "Next.js dashboard",
   ],
   alternates: {
-    canonical: "/"
+    canonical: "/",
   },
   openGraph: {
     title: "EV vs ICE Intelligence Lab",
@@ -45,13 +61,13 @@ export const metadata: Metadata = {
     url: siteUrl,
     siteName: "EV vs ICE Intelligence Lab",
     type: "website",
-    locale: "en_GB"
+    locale: "en_GB",
   },
   twitter: {
     card: "summary_large_image",
     title: "EV vs ICE Intelligence Lab",
     description:
-      "Compare 200+ UK vehicles across cost, emissions, and tariffs. Built with Next.js, scikit-learn, and live Octopus Energy + grid carbon APIs."
+      "Compare 200+ UK vehicles across cost, emissions, and tariffs. Built with Next.js, scikit-learn, and live Octopus Energy + grid carbon APIs.",
   },
   robots: {
     index: true,
@@ -61,13 +77,13 @@ export const metadata: Metadata = {
       follow: true,
       "max-image-preview": "large",
       "max-snippet": -1,
-      "max-video-preview": -1
-    }
-  }
+      "max-video-preview": -1,
+    },
+  },
 };
 
 export default function RootLayout({
-  children
+  children,
 }: Readonly<{
   children: ReactNode;
 }>) {
@@ -80,7 +96,7 @@ export default function RootLayout({
     url: siteUrl,
     description:
       "Interactive UK vehicle comparison dashboard with Python data pipeline, SQL storage, Octopus Energy + Carbon Intensity API integrations, scikit-learn ML, and TF-IDF + LSA RAG advisor.",
-    offers: { "@type": "Offer", price: "0", priceCurrency: "GBP" }
+    offers: { "@type": "Offer", price: "0", priceCurrency: "GBP" },
   };
 
   const datasetLd = {
@@ -95,22 +111,22 @@ export default function RootLayout({
       "UK vehicles",
       "electric vehicles",
       "total cost of ownership",
-      "lifecycle emissions"
+      "lifecycle emissions",
     ],
     distribution: [
       {
         "@type": "DataDownload",
         encodingFormat: "application/json",
-        contentUrl: `${siteUrl}/data/portfolio-dataset.json`
-      }
+        contentUrl: `${siteUrl}/data/portfolio-dataset.json`,
+      },
     ],
     variableMeasured: [
       "purchase_price_gbp",
       "efficiency_value",
       "battery_kwh",
       "tailpipe_gco2_per_km",
-      "manufacturing_gco2e_kg"
-    ]
+      "manufacturing_gco2e_kg",
+    ],
   };
 
   const featured = dataset.vehicles.slice(0, 10);
@@ -132,7 +148,7 @@ export default function RootLayout({
           fuelType: vehicle.fuel_type,
           ...(vehicle.battery_kwh
             ? { engineDisplacement: `${vehicle.battery_kwh} kWh battery` }
-            : {})
+            : {}),
         },
         fuelEfficiency: {
           "@type": "QuantitativeValue",
@@ -140,21 +156,27 @@ export default function RootLayout({
           unitText:
             vehicle.efficiency_unit === "kwh_per_100km"
               ? "kWh per 100km"
-              : "litres per 100km"
+              : "litres per 100km",
         },
         emissionsCO2: vehicle.tailpipe_gco2_per_km,
         offers: {
           "@type": "Offer",
           price: vehicle.purchase_price_gbp,
-          priceCurrency: "GBP"
-        }
-      }
-    }))
+          priceCurrency: "GBP",
+        },
+      },
+    })),
   };
 
   return (
-    <html lang="en-GB">
+    <html
+      lang="en-GB"
+      className={`${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
+    >
       <body>
+        <a className="skip-link" href="#main-content">
+          Skip to main content
+        </a>
         {children}
         <Footer />
         <Script

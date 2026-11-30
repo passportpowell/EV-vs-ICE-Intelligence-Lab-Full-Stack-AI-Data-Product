@@ -1,3 +1,5 @@
+import { fetchWithTimeout } from "@/lib/http";
+
 // UK charging-station feed.
 //
 // Primary source: OpenStreetMap via the Overpass API. OSM has crowd-sourced
@@ -37,15 +39,15 @@ export type ChargingStationsFeed = {
   count: number;
   min_power_kw: number;
   stale: boolean;
+  /** Time since retrieval, or null when serving example stations. */
+  snapshot_age_seconds?: number | null;
+  source_updated_at?: string | null;
   note: string;
   stations: ChargingStation[];
 };
 
 const OVERPASS_ENDPOINT = "https://overpass-api.de/api/interpreter";
 const OCM_BASE = "https://api.openchargemap.io/v3/poi";
-
-// UK bounding box (rough): south=49.5, west=-8, north=61, east=2
-const UK_BBOX = "49.5,-8,61,2";
 
 const FALLBACK_STATIONS: ChargingStation[] = [
   station(304842, "Gridserve Braintree", "Gridserve", "Braintree", "CM77 8YA", 51.892, 0.5786, 350, "CCS", 350, 30),
@@ -107,6 +109,7 @@ type OverpassNode = {
 type OverpassPayload = {
   elements: OverpassNode[];
   remark?: string;
+  osm3s?: { timestamp_osm_base?: string };
 };
 
 function powerFromTags(tags: Record<string, string>): {
@@ -143,25 +146,30 @@ function powerFromTags(tags: Record<string, string>): {
 async function fetchOverpassStations(
   minPowerKw: number,
   limit: number
-): Promise<ChargingStation[]> {
+): Promise<{ stations: ChargingStation[]; updatedAt: string | null }> {
   // Ask Overpass for a generous slice; we filter by power afterwards.
   // Many UK OSM stations lack power-output tags, so we keep those and
   // mark their power as 0 — UI can decide whether to show them.
   const overpassLimit = Math.min(limit * 3, 6000);
   const query =
-    `[out:json][timeout:90];` +
-    `node[amenity=charging_station](${UK_BBOX});` +
+    `[out:json][timeout:4];` +
+    `area["ISO3166-1"="GB"][boundary=administrative]->.uk;` +
+    `node[amenity=charging_station](area.uk);` +
     `out body ${overpassLimit};`;
 
-  const response = await fetch(OVERPASS_ENDPOINT, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-      "User-Agent": "ev-vs-ice-intelligence-lab/1.0",
+  const response = await fetchWithTimeout(
+    OVERPASS_ENDPOINT,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": "ev-vs-ice-intelligence-lab/1.0",
+      },
+      body: new URLSearchParams({ data: query }).toString(),
+      cache: "no-store",
     },
-    body: new URLSearchParams({ data: query }).toString(),
-    cache: "no-store",
-  });
+    5000
+  );
   if (!response.ok) {
     throw new Error(`Overpass HTTP ${response.status}`);
   }
@@ -199,9 +207,11 @@ async function fetchOverpassStations(
       last_verified: tags["check_date"] ?? null,
       source_url: `https://www.openstreetmap.org/node/${node.id}`,
     });
-    if (stations.length >= limit) break;
   }
-  return stations;
+  return {
+    stations: stations.sort((a, b) => b.max_power_kw - a.max_power_kw).slice(0, limit),
+    updatedAt: payload.osm3s?.timestamp_osm_base ?? null,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -244,14 +254,18 @@ async function fetchOcmStations(
     compact: "true",
   });
   const url = `${OCM_BASE}/?${params.toString()}`;
-  const response = await fetch(url, {
-    headers: {
-      Accept: "application/json",
-      "User-Agent": "ev-vs-ice-intelligence-lab/1.0",
-      "X-API-Key": apiKey,
+  const response = await fetchWithTimeout(
+    url,
+    {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "ev-vs-ice-intelligence-lab/1.0",
+        "X-API-Key": apiKey,
+      },
+      cache: "no-store",
     },
-    cache: "no-store",
-  });
+    5000
+  );
   if (!response.ok) throw new Error(`OCM HTTP ${response.status}`);
   const payload = (await response.json()) as OcmPoi[];
   const out: ChargingStation[] = [];
@@ -293,73 +307,88 @@ async function fetchOcmStations(
 // Public entry point
 // ---------------------------------------------------------------------------
 
+const LIVE_TTL_MS = 6 * 60 * 60 * 1000;
+const RETRY_MS = 2 * 60 * 1000;
+const SNAPSHOT_LIMIT = 2000;
+let lastGoodSnapshot: ChargingStationsFeed | null = null;
+let lastAttemptAt: number | null = null;
+let inFlight: Promise<void> | null = null;
+
+async function refreshSnapshot() {
+  const ocmKey = process.env.OPENCHARGEMAP_API_KEY;
+  const [osm, ocm] = await Promise.allSettled([
+    fetchOverpassStations(0, SNAPSHOT_LIMIT),
+    ocmKey ? fetchOcmStations(ocmKey, 0, SNAPSHOT_LIMIT) : Promise.resolve([]),
+  ]);
+  const osmRows = osm.status === "fulfilled" ? osm.value.stations : [];
+  const ocmRows = ocm.status === "fulfilled" ? ocm.value : [];
+  const byLocation = new Map<string, ChargingStation>();
+  for (const row of [...ocmRows, ...osmRows]) {
+    const key = `${row.lat.toFixed(3)},${row.lng.toFixed(3)}`;
+    if (!byLocation.has(key)) byLocation.set(key, row);
+  }
+  const stations = [...byLocation.values()].sort((a, b) => b.max_power_kw - a.max_power_kw).slice(0, SNAPSHOT_LIMIT);
+  if (stations.length === 0) return;
+  const both = osmRows.length > 0 && ocmRows.length > 0;
+  lastGoodSnapshot = {
+    fetched_at: new Date().toISOString(),
+    source_name: both ? "OpenStreetMap and OpenChargeMap" : ocmRows.length > 0 ? "OpenChargeMap" : "OpenStreetMap (Overpass)",
+    source_url: ocmRows.length > 0 && !both ? "https://openchargemap.org/" : "https://www.openstreetmap.org/copyright",
+    source_updated_at: osm.status === "fulfilled" && osmRows.length > 0 && !both ? osm.value.updatedAt : null,
+    country_code: "GB",
+    count: stations.length,
+    min_power_kw: 0,
+    stale: false,
+    snapshot_age_seconds: 0,
+    note: "Directory snapshot. Coverage is limited and connector availability can change.",
+    stations,
+  };
+}
+
 export async function fetchChargingStations(opts: {
   countryCode?: string;
   minPowerKw?: number;
   limit?: number;
+  snapshotOnly?: boolean;
 }): Promise<ChargingStationsFeed> {
-  const minPower = opts.minPowerKw ?? 50;
-  const limit = Math.min(opts.limit ?? 800, 2000);
-
-  const errors: string[] = [];
-
-  // OpenStreetMap / Overpass — primary, keyless.
-  let osmStations: ChargingStation[] = [];
-  try {
-    osmStations = await fetchOverpassStations(minPower, limit);
-  } catch (err) {
-    errors.push(`OSM: ${err instanceof Error ? err.message : String(err)}`);
-  }
-
-  // OpenChargeMap — additive, only with key.
-  let ocmStations: ChargingStation[] = [];
-  const ocmKey = process.env.OPENCHARGEMAP_API_KEY;
-  if (ocmKey) {
-    try {
-      ocmStations = await fetchOcmStations(ocmKey, minPower, limit);
-    } catch (err) {
-      errors.push(`OCM: ${err instanceof Error ? err.message : String(err)}`);
+  const now = Date.now();
+  const existingAge = lastGoodSnapshot ? now - Date.parse(lastGoodSnapshot.fetched_at) : Infinity;
+  if (!opts.snapshotOnly && existingAge >= LIVE_TTL_MS) {
+    if (!inFlight && (lastAttemptAt === null || now - lastAttemptAt >= RETRY_MS)) {
+      lastAttemptAt = now;
+      inFlight = refreshSnapshot().finally(() => { inFlight = null; });
     }
+    await inFlight;
   }
 
-  // De-dupe by approximate location (3 dp ≈ 100 m).
-  const merged: ChargingStation[] = [];
-  const seen = new Set<string>();
-  for (const s of [...osmStations, ...ocmStations]) {
-    const key = `${s.lat.toFixed(3)},${s.lng.toFixed(3)}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    merged.push(s);
-    if (merged.length >= limit) break;
-  }
-
-  if (merged.length > 0) {
-    const sources: string[] = [];
-    if (osmStations.length > 0) sources.push(`${osmStations.length} OSM`);
-    if (ocmStations.length > 0) sources.push(`${ocmStations.length} OCM`);
+  const minPower = opts.minPowerKw ?? 50;
+  const limit = Math.min(opts.limit ?? 800, SNAPSHOT_LIMIT);
+  const snapshot = lastGoodSnapshot;
+  const stations = (snapshot?.stations ?? FALLBACK_STATIONS).filter((row) => row.max_power_kw >= minPower).slice(0, limit);
+  const age = snapshot ? Math.max(0, Date.now() - Date.parse(snapshot.fetched_at)) : null;
+  if (snapshot && age !== null) {
     return {
-      fetched_at: new Date().toISOString(),
-      source_name: ocmStations.length > 0 ? "OSM + OpenChargeMap" : "OpenStreetMap (Overpass)",
-      source_url: ocmStations.length > 0 ? "https://openchargemap.org/" : "https://overpass-api.de/",
-      country_code: opts.countryCode ?? "GB",
-      count: merged.length,
+      ...snapshot,
+      count: stations.length,
       min_power_kw: minPower,
-      stale: false,
-      note: `Live UK charge points · ${sources.join(" + ")}`,
-      stations: merged,
+      stale: age >= LIVE_TTL_MS || (snapshot.source_updated_at
+        ? Date.now() - Date.parse(snapshot.source_updated_at) >= 24 * 60 * 60 * 1000
+        : false),
+      snapshot_age_seconds: Math.floor(age / 1000),
+      stations,
     };
   }
-
-  // Fallback — neither source returned data.
   return {
-    fetched_at: new Date().toISOString(),
+    fetched_at: new Date(lastAttemptAt ?? now).toISOString(),
     source_name: "Curated UK fallback",
-    source_url: "https://www.openstreetmap.org/",
-    country_code: opts.countryCode ?? "GB",
-    count: FALLBACK_STATIONS.length,
+    source_url: "https://www.openstreetmap.org/copyright",
+    country_code: "GB",
+    count: stations.length,
     min_power_kw: minPower,
     stale: true,
-    note: `Live sources unreachable: ${errors.join("; ") || "no upstream configured"}.`,
-    stations: FALLBACK_STATIONS.filter((s) => s.max_power_kw >= minPower),
+    snapshot_age_seconds: null,
+    source_updated_at: null,
+    note: `${FALLBACK_STATIONS.length} example UK hubs. Station details and availability are unverified.`,
+    stations,
   };
 }

@@ -207,12 +207,18 @@ def build_powertrain_summary(results: pd.DataFrame) -> pd.DataFrame:
 def build_break_even(results: pd.DataFrame) -> pd.DataFrame:
     enriched = results.copy()
     enriched["break_even_miles_vs_segment_ice"] = np.nan
+    enriched["break_even_status"] = None
+    enriched["break_even_reference_vehicle_id"] = None
+    enriched["break_even_reference_label"] = None
 
     for scenario_id, scenario_rows in enriched.groupby("scenario_id"):
         for segment, segment_rows in scenario_rows.groupby("segment"):
             ice_rows = segment_rows[segment_rows["fuel_type"] != "electric"]
             ev_rows = segment_rows[segment_rows["fuel_type"] == "electric"]
-            if ice_rows.empty or ev_rows.empty:
+            if ev_rows.empty:
+                continue
+            if ice_rows.empty:
+                enriched.loc[ev_rows.index, "break_even_status"] = "no_reference"
                 continue
 
             ice_reference = ice_rows.sort_values("total_cost_per_mile_gbp").iloc[0]
@@ -233,6 +239,14 @@ def build_break_even(results: pd.DataFrame) -> pd.DataFrame:
                         capital_delta / running_saving,
                         0,
                     )
+                    status = "cheaper_from_start" if capital_delta <= 0 else "after_miles"
+                else:
+                    status = "upfront_only" if capital_delta < 0 else "never"
+                enriched.loc[idx, "break_even_status"] = status
+                enriched.loc[idx, "break_even_reference_vehicle_id"] = ice_reference["vehicle_id"]
+                enriched.loc[idx, "break_even_reference_label"] = (
+                    f"{ice_reference['make']} {ice_reference['model']} {ice_reference['trim']}"
+                )
 
     enriched["break_even_miles_vs_segment_ice"] = enriched[
         "break_even_miles_vs_segment_ice"

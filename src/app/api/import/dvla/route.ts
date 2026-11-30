@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { dataset } from "@/lib/data";
+import { checkRateLimit, clientKey } from "@/lib/http";
 import {
   compareDvlaWithCatalog,
   findCatalogMatches,
@@ -11,23 +12,59 @@ const DVLA_URL =
   "https://driver-vehicle-licensing.api.gov.uk/vehicle-enquiry/v1/vehicles";
 const REQUEST_TIMEOUT_MS = 8000;
 
+type LookupInput = {
+  registration?: string | null;
+  vehicleId?: string | null;
+  model?: string | null;
+  trim?: string | null;
+};
+
+// Preferred: registrations travel in the body so they stay out of URLs,
+// browser history and routine request logs.
+export async function POST(request: NextRequest) {
+  const body = (await request.json().catch(() => null)) as LookupInput | null;
+  if (!body || typeof body !== "object") {
+    return NextResponse.json({ error: "Send a JSON body with a registration." }, { status: 400 });
+  }
+  return lookup(request, body);
+}
+
+/** @deprecated Use POST; kept so existing links and API examples still work. */
 export async function GET(request: NextRequest) {
-  const registration = request.nextUrl.searchParams
-    .get("registration")
-    ?.replace(/\s+/g, "")
+  const params = request.nextUrl.searchParams;
+  const response = await lookup(request, {
+    registration: params.get("registration"),
+    vehicleId: params.get("vehicleId"),
+    model: params.get("model"),
+    trim: params.get("trim"),
+  });
+  response.headers.set("Deprecation", "true");
+  return response;
+}
+
+async function lookup(request: NextRequest, input: LookupInput) {
+  const limit = checkRateLimit(clientKey(request, "dvla"), 10, 60_000);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: "Too many registration lookups. Try again shortly." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } }
+    );
+  }
+  const registration = String(input.registration ?? "")
+    .replace(/\s+/g, "")
     .toUpperCase();
   const apiKey =
     process.env.DVLA_API_KEY ?? process.env.VEHICLE_ENQUIRY_API_KEY ?? "";
-  const catalogVehicleId = request.nextUrl.searchParams.get("vehicleId");
-  const modelHint = request.nextUrl.searchParams.get("model");
-  const trimHint = request.nextUrl.searchParams.get("trim");
+  const catalogVehicleId = input.vehicleId ?? null;
+  const modelHint = input.model?.slice(0, 80);
+  const trimHint = input.trim?.slice(0, 80);
   const catalogVehicle = dataset.vehicles.find(
     (vehicle) => vehicle.id === catalogVehicleId
   );
 
   if (!registration) {
     return NextResponse.json(
-      { error: "registration query parameter is required" },
+      { error: "registration is required" },
       { status: 400 }
     );
   }
@@ -83,7 +120,16 @@ export async function GET(request: NextRequest) {
     error: "DVLA returned a non-JSON response"
   }));
   if (!response.ok) {
-    return NextResponse.json(payload, { status: response.status });
+    const safeStatus = response.status === 404 ? 404 : 502;
+    return NextResponse.json(
+      {
+        error:
+          response.status === 404
+            ? "Registration was not found in DVLA Vehicle Enquiry."
+            : "DVLA upstream lookup rejected or failed.",
+      },
+      { status: safeStatus }
+    );
   }
   const vehicle = normaliseDvlaVehicle(payload);
 

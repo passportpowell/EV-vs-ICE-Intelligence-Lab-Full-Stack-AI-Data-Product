@@ -1,10 +1,21 @@
 export function Footer() {
+  const tailnetUrl = process.env.NEXT_PUBLIC_TAILSCALE_URL?.trim();
+
   return (
     <footer className="site-footer">
       <div className="site-footer-inner">
-        <p className="site-footer-copy">
-          EV vs ICE Intelligence Lab &bull; UK Total Cost of Ownership Data Product
-        </p>
+        <div className="site-footer-meta">
+          <p className="site-footer-copy">
+            EV vs ICE Intelligence Lab &bull; UK Total Cost of Ownership &amp; Carbon Data Product
+          </p>
+          {tailnetUrl ? (
+            <p className="site-footer-tailscale">
+              <a href={tailnetUrl} target="_blank" rel="noopener noreferrer">
+                Tailnet access
+              </a>
+            </p>
+          ) : null}
+        </div>
         <div className="site-footer-links">
           <a
             href="https://www.passportpowell.com/card"

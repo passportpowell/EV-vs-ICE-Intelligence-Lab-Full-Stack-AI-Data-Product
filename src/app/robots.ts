@@ -1,11 +1,14 @@
 import type { MetadataRoute } from "next";
 
+import { getSiteUrl } from "@/lib/http";
+
 export default function robots(): MetadataRoute.Robots {
+  const siteUrl = getSiteUrl();
   return {
     rules: {
       userAgent: "*",
-      allow: "/"
+      allow: "/",
     },
-    sitemap: "https://ev-ice-intelligence-lab.vercel.app/sitemap.xml"
+    sitemap: `${siteUrl}/sitemap.xml`,
   };
 }
