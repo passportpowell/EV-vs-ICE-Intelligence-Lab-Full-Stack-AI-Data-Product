@@ -18,4 +18,4 @@ jobs:
         with:
           node-version: "24"
       - name: Check public URLs
-        run: node scripts/check-deployment.mjs https://ev-vs-ice-intelligence-lab-full-sta.vercel.app
+        run: node scripts/check-deployment.mjs https://ev-vs-ice.passportpowell.com

@@ -2,15 +2,15 @@
 <!-- Current state only. Replace at milestones and record session history in SHARED_NOTES.md. -->
 - Project: EV vs ICE Intelligence Lab
 - Updated by: Codex / GPT-6.2 Sol / medium
-- Updated at: 2026-11-30T20:56Z
+- Updated at: 2026-12-01T22:15Z
 - Root: .
 - Branch: main
-- Release HEAD: `74a2aabe7f1a1603f46f4a58b5bdebb085504f47` (before this documentation update)
-- Release tree: `a3772472e908684a9e7b750d688084b964b73594`
-- Workspace ID at entry: `a3772472e908684a9e7b750d688084b964b73594/81364e2ff5b4634f61ad9efb6b3174e7551b1f47`
-- Status: Release live. Deployment workflow origin needs alignment.
-- Routing: deterministic handover and Git verification, inline. JEV was skipped for the documentation follow-up.
-- Capabilities: base bundle handoff template, project continuity rules, Git and GitHub Actions verification.
+- Repair base HEAD: `16af61980e1b76ba056de9201c50b6f59ad24a70`
+- Repair base tree: `290247b8026beed6720af7817ad6633c67f42fe7`
+- Workspace baseline: local `workflow-repair` change-review snapshot before the fast-forward.
+- Status: Shared audit failure and deployment-check origin corrected. Awaiting GitHub validation of the repair.
+- Routing: JEV (`llm-gemini`) recommended inline. Executed inline with the current Codex runtime.
+- Capabilities: base bug-diagnosis and checkpoint workflow, Vibe Security dependency review, GitHub Actions logs.
 
 ## Current state
 
@@ -19,6 +19,11 @@
 - Production canonical origin is [ev-vs-ice.passportpowell.com](https://ev-vs-ice.passportpowell.com/). The [Vercel alias](https://ev-vs-ice-intelligence-lab-full-sta.vercel.app/) also serves the updated health response.
 - Charging can fall back to 12 example stations when the upstream directory is unavailable. The dashboard labels those examples as unverified.
 - To serve a private preview, bind the app to loopback, build with `NEXT_PUBLIC_TAILSCALE_URL` set to the configured preview URL, and run `tailscale serve --bg --https=<port> http://127.0.0.1:<port>`.
+
+## Workflow repair
+
+- CI and Refresh data both failed the blocking npm audit on cross-spawn 7.0.6. Updated the lockfile to 7.1.2. The audit thresholds remain in effect.
+- Deployment check now targets the canonical production domain. Reproduced the alias mismatch and verified the custom origin directly.
 
 ## Verification
 
@@ -29,10 +34,10 @@
 
 ## Next steps
 
-1. Align `.github/workflows/deploy-check.yml` with the production canonical origin and verify the next deployment check.
+1. Confirm CI, Refresh data and Deployment check pass on the repair revision.
 2. When catalogue expansion is in scope, source UK trim data and merge it while preserving existing trim IDs and comparison links.
 
 ## Scope and pointers
 
-- This handover publishes the notes only. Local skill files, project instruction changes and build cache remain outside the notes commit.
+- Local skill files, project instruction changes and the build cache remain outside the repair commit.
 - [Active work](ACTIVE.md) · [Project summary](../PROJECT_SUMMARY.md) · [Session log](../SHARED_NOTES.md)

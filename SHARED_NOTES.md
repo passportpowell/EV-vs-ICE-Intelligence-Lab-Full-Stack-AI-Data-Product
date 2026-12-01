@@ -1,5 +1,7 @@
 # Session Log
 
+2026-12-01T22:15Z | Codex / GPT-6.2 Sol / medium | Updated cross-spawn to 7.1.2 and corrected the deployment-check origin. | Reproduced the audit and alias failures. Patched audit reports zero findings and the canonical-origin smoke check passed. | docs/HANDOFF.md
+
 2026-11-30T20:56Z | Codex / GPT-6.2 Sol / medium | Reconciled the release handover and published continuity notes. | CI, E2E, CodeQL and canonical-domain smoke check passed. Alias-based check mismatch recorded. | docs/HANDOFF.md
 
 2026-11-30T20:46Z | Codex / GPT-6.2 Sol | Published dashboard, catalogue and tests to GitHub main at 74a2aab. | Remote verified. Lint, build, 43 web tests and zero-finding npm audit passed. | docs/HANDOFF.md
