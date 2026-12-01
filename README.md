@@ -5,6 +5,9 @@
 [![CodeQL](https://github.com/passportpowell/EV-vs-ICE-Intelligence-Lab-Full-Stack-AI-Data-Product/actions/workflows/codeql.yml/badge.svg)](https://github.com/passportpowell/EV-vs-ICE-Intelligence-Lab-Full-Stack-AI-Data-Product/actions/workflows/codeql.yml)
 [![Refresh data](https://github.com/passportpowell/EV-vs-ICE-Intelligence-Lab-Full-Stack-AI-Data-Product/actions/workflows/refresh-data.yml/badge.svg)](https://github.com/passportpowell/EV-vs-ICE-Intelligence-Lab-Full-Stack-AI-Data-Product/actions/workflows/refresh-data.yml)
 
+
+**Case study:** [EV vs ICE Intelligence Lab on otispowell.co.uk](https://otispowell.co.uk/project-ev-lab) · **Live demo:** [ev-vs-ice-intelligence-lab-full-sta.vercel.app](https://ev-vs-ice-intelligence-lab-full-sta.vercel.app)
+
 Interactive portfolio project comparing electric vehicles with petrol and diesel ICE vehicles across ownership cost, energy use, lifecycle emissions, driving style, and scenario assumptions.
 
 The repo is designed to show full-stack data product work rather than a static dashboard: Python processing builds the dataset, SQLite stores the analytical artifact, REST API routes expose comparisons, and the React UI makes the assumptions adjustable.
