@@ -1,30 +1,30 @@
 {
-  "fetched_at": "2026-12-09T17:14:27.175Z",
-  "from": "2026-12-09T16:30Z",
-  "to": "2026-12-09T17:00Z",
-  "forecast_gco2_per_kwh": 202,
-  "actual_gco2_per_kwh": 204,
-  "index": "high",
+  "fetched_at": "2026-12-10T18:47:03.928Z",
+  "from": "2026-12-10T18:00Z",
+  "to": "2026-12-10T18:30Z",
+  "forecast_gco2_per_kwh": 119,
+  "actual_gco2_per_kwh": 124,
+  "index": "moderate",
   "generation_mix": [
     {
-      "fuel": "gas",
-      "percentage": 45.7
-    },
-    {
       "fuel": "wind",
-      "percentage": 30.7
+      "percentage": 41.2
     },
     {
-      "fuel": "nuclear",
-      "percentage": 10
-    },
-    {
-      "fuel": "biomass",
-      "percentage": 6.8
+      "fuel": "gas",
+      "percentage": 22
     },
     {
       "fuel": "imports",
-      "percentage": 6.8
+      "percentage": 19.1
+    },
+    {
+      "fuel": "nuclear",
+      "percentage": 9.8
+    },
+    {
+      "fuel": "biomass",
+      "percentage": 7.9
     }
   ],
   "source_name": "National Grid ESO Carbon Intensity API",
