@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-16T14:49:21.457319+00:00",
+  "generated_at": "2026-12-18T10:04:00.132699+00:00",
   "project": {
     "name": "EV vs ICE Intelligence Lab",
     "slug": "ev-ice-intelligence-lab",
@@ -72210,7 +72210,7 @@
       ]
     ],
     "loss_curve": [
-      0.5004,
+      0.50045,
       0.01148,
       0.00295,
       0.00121,
@@ -72285,7 +72285,7 @@
           "CCS Combo": 0.9995,
           "CHAdeMO": 0.0001,
           "Tesla NACS": 0.0001,
-          "Domestic 3-pin": 0.0003
+          "Domestic 3-pin": 0.0002
         }
       },
       {
@@ -72338,12 +72338,12 @@
         "label_index": 2,
         "url": "/images/cv/samples/chademo-2.png",
         "predicted": "CHAdeMO",
-        "confidence": 0.9992,
+        "confidence": 0.9993,
         "correct": true,
         "all_probs": {
           "Type 2 AC": 0.0007,
           "CCS Combo": 0.0,
-          "CHAdeMO": 0.9992,
+          "CHAdeMO": 0.9993,
           "Tesla NACS": 0.0,
           "Domestic 3-pin": 0.0
         }
@@ -72390,7 +72390,7 @@
           "CCS Combo": 0.0001,
           "CHAdeMO": 0.0,
           "Tesla NACS": 0.9994,
-          "Domestic 3-pin": 0.0003
+          "Domestic 3-pin": 0.0002
         }
       },
       {
