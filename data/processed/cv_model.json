@@ -73,16 +73,16 @@
     ]
   ],
   "loss_curve": [
-    0.50045,
-    0.01147,
-    0.00294,
+    0.5004,
+    0.01148,
+    0.00295,
     0.00121,
     0.00081,
-    0.00083,
+    0.00082,
     0.00095
   ],
   "val_accuracy_curve": [
-    0.28438,
+    0.28125,
     0.775,
     1.0,
     1.0,
@@ -148,7 +148,7 @@
         "CCS Combo": 0.9995,
         "CHAdeMO": 0.0001,
         "Tesla NACS": 0.0001,
-        "Domestic 3-pin": 0.0002
+        "Domestic 3-pin": 0.0003
       }
     },
     {
@@ -156,11 +156,11 @@
       "label_index": 1,
       "url": "/images/cv/samples/ccs-combo-2.png",
       "predicted": "CCS Combo",
-      "confidence": 0.9994,
+      "confidence": 0.9993,
       "correct": true,
       "all_probs": {
         "Type 2 AC": 0.0,
-        "CCS Combo": 0.9994,
+        "CCS Combo": 0.9993,
         "CHAdeMO": 0.0001,
         "Tesla NACS": 0.0,
         "Domestic 3-pin": 0.0006
@@ -189,7 +189,7 @@
       "confidence": 0.9993,
       "correct": true,
       "all_probs": {
-        "Type 2 AC": 0.0005,
+        "Type 2 AC": 0.0004,
         "CCS Combo": 0.0002,
         "CHAdeMO": 0.9993,
         "Tesla NACS": 0.0001,
@@ -234,7 +234,7 @@
       "confidence": 0.9998,
       "correct": true,
       "all_probs": {
-        "Type 2 AC": 0.0002,
+        "Type 2 AC": 0.0001,
         "CCS Combo": 0.0,
         "CHAdeMO": 0.0,
         "Tesla NACS": 0.9998,
@@ -253,7 +253,7 @@
         "CCS Combo": 0.0001,
         "CHAdeMO": 0.0,
         "Tesla NACS": 0.9994,
-        "Domestic 3-pin": 0.0002
+        "Domestic 3-pin": 0.0003
       }
     },
     {
@@ -261,13 +261,13 @@
       "label_index": 3,
       "url": "/images/cv/samples/tesla-nacs-3.png",
       "predicted": "Tesla NACS",
-      "confidence": 0.9984,
+      "confidence": 0.9985,
       "correct": true,
       "all_probs": {
-        "Type 2 AC": 0.0007,
+        "Type 2 AC": 0.0006,
         "CCS Combo": 0.0001,
         "CHAdeMO": 0.0,
-        "Tesla NACS": 0.9984,
+        "Tesla NACS": 0.9985,
         "Domestic 3-pin": 0.0008
       }
     },
