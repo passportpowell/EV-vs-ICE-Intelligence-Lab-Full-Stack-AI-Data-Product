@@ -172,7 +172,7 @@ export function ArchitectureModal({ isOpen, onClose }: Props) {
                   <strong>Agentic Advisor:</strong> Deterministic 5-step reasoning agent evaluated against active dashboard assumptions.
                 </li>
                 <li>
-                  <strong>Interactive UI:</strong> Recharts scatter plots, CartoDB Positron Leaflet + accessible table map, and drag/upload plug inference.
+                  <strong>Interactive UI:</strong> Recharts scatter plots, Leaflet map with OpenStreetMap tiles + accessible table view, and drag/upload plug inference.
                 </li>
               </ul>
             </div>
