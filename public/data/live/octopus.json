@@ -1,5 +1,5 @@
 {
-  "fetched_at": "2026-12-24T10:51:33.164Z",
+  "fetched_at": "2026-12-25T11:00:26.209Z",
   "region": "C",
   "source_name": "Octopus Energy public API",
   "tariffs": [
@@ -7,9 +7,9 @@
       "product_code": "AGILE-24-10-01",
       "display_name": "Agile Octopus",
       "is_green": true,
-      "unit_rate_p_per_kwh": 3.38,
+      "unit_rate_p_per_kwh": 13.96,
       "off_peak_p_per_kwh": null,
-      "peak_p_per_kwh": 3.38,
+      "peak_p_per_kwh": 13.96,
       "standing_charge_p_per_day": 37.6525,
       "source_url": "https://api.octopus.energy/v1/products/AGILE-24-10-01/"
     },
